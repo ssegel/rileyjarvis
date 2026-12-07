@@ -757,3 +757,33 @@ test("T19b yesterday missing after ensure returns ARCHIVE_NOT_FOUND", async () =
     assert.equal(result.targetDate, "2026-07-27");
   });
 });
+
+test("fresh daily work survives rollover without importing the prior daily or future plan", async () => {
+  await withStore(async (legacy, { rootDir }) => {
+    await legacy.ensureMemory();
+    await legacy.memoryPriorities({ operation: "add", item: { text: "August example" } });
+    const priorPath = path.join(rootDir, "daily.json");
+    const priorBytes = await fsp.readFile(priorPath, "utf8");
+    const priorFuture = path.join(rootDir, "future", "daily-2026-12-08.json");
+    await fsp.writeFile(priorFuture, priorBytes);
+
+    let now = new Date("2026-12-07T16:00:00Z");
+    const options = { rootDir, dailyRoot: path.join(rootDir, "current"), now: () => now };
+    const store = createMemoryStore(options);
+    const brief = (s, targetDate = "today") => s.memoryDayBriefing({ operation: "brief", targetDate });
+    assert.equal((await brief(store)).counts.openPriorities, 0);
+    assert.match((await brief(store, "2026-08-12")).artifact.content, /August example/);
+    const added = await store.memoryPriorities({ operation: "add", item: { text: "December example" } });
+    assert.equal(added.ok, true);
+    now = new Date("2026-12-08T16:00:00Z");
+    const restarted = createMemoryStore(options);
+    const current = await brief(restarted);
+    assert.equal(current.counts.openPriorities, 1);
+    assert.match(current.artifact.content, /December example/);
+    assert.doesNotMatch(current.artifact.content, /August example/);
+    assert.deepEqual((await restarted.memoryDayBriefing({ operation: "list_archives" })).dates,
+      ["2026-12-07", "2026-08-12"]);
+    assert.equal(await fsp.readFile(priorPath, "utf8"), priorBytes);
+    assert.equal(await fsp.readFile(priorFuture, "utf8"), priorBytes);
+  }, { startDate: "2026-08-12T16:00:00Z" });
+});

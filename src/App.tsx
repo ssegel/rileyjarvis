@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { BrainCircuit, Expand, History, Keyboard, Mic, MicOff, MonitorCog, PanelRight, Send, Square } from "lucide-react";
 import { ArtifactPanel } from "./components/ArtifactPanel";
+import { BriefingControls } from "./components/BriefingControls";
 import { RickyFace } from "./components/RickyFace";
 import {
   newEntry,
@@ -727,6 +728,14 @@ export default function App() {
         </section>
 
         <footer className="bottom-console">
+          <BriefingControls
+            disabled={textBusy || memoryBusy || confirmPendingActive}
+            onShow={(briefing) => {
+              artifactRef.current = briefing;
+              setArtifact(briefing);
+              setArtifactVisible(true);
+            }}
+          />
           <section
             className={
               showVoiceErrorControls || showTextErrorControls

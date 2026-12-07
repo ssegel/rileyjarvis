@@ -24,6 +24,7 @@ const desktopControl = createDesktopControl({ dataDir, screen, shell, desktopCap
 let textSessionRef = null;
 const memoryStore = createMemoryStore({
   rootDir: path.join(dataDir, "memory"),
+  dailyRoot: path.join(dataDir, "memory", "current"),
   isExternallyBusy: () => {
     try {
       if (textSessionRef && typeof textSessionRef.getActiveTurnCount === "function") {

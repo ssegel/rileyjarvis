@@ -181,13 +181,8 @@ if (-not (Test-Path -LiteralPath $ElectronExe)) {
 }
 
 $EnvLocal = Join-Path $RepoRoot ".env.local"
-if (-not (Test-Path -LiteralPath $EnvLocal)) {
-  Write-Error "Missing .env.local. Copy .env.example to .env.local and add OPENAI_API_KEY."
-  exit 1
-}
-if (-not (Test-OpenAiKey $EnvLocal)) {
-  Write-Error "OPENAI_API_KEY is missing in .env.local."
-  exit 1
+if (-not $env:OPENAI_API_KEY -and -not (Test-OpenAiKey $EnvLocal)) {
+  Write-Host "Starting without OpenAI access. Daily briefing and local entry are available."
 }
 
 $DistHtml = Join-Path $RepoRoot "dist\index.html"

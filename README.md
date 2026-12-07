@@ -19,7 +19,7 @@ It is built with Electron, React, Vite, TypeScript, and the OpenAI Realtime API.
 - macOS or Windows 11
 - Node.js 20+
 - npm
-- An OpenAI API key with Realtime and image generation access
+- For AI features, an OpenAI API key with the required model access
 - Optional: an Exa API key for web search
 
 Computer-use mode works on macOS and Windows 11. Voice, artifacts, notes, records, personal memory, image, and web-search features are available on both.
@@ -42,7 +42,7 @@ Or PowerShell:
 .\scripts\start-jarvis.ps1 -Rebuild
 ```
 
-These scripts verify Node/npm/dependencies/`.env.local`/`OPENAI_API_KEY`, build when `dist/index.html` is missing (or when `-Rebuild` is passed), then start Electron with the built UI. A second launch focuses the existing Jarvis window.
+These scripts verify Node, npm, and dependencies, build when `dist/index.html` is missing (or when `-Rebuild` is passed), then start Electron with the built UI. A second launch focuses the existing Jarvis window.
 
 If source files are newer than `dist`, the launcher warns that the built UI may be stale. Rebuild is explicit only via `-Rebuild` (not automatic every launch).
 
@@ -71,14 +71,20 @@ cp .env.example .env.local
 
 On Windows PowerShell use `Copy-Item .env.example .env.local`.
 
-Edit `.env.local` before starting:
+For live AI features, edit `.env.local`:
 
 ```bash
 OPENAI_API_KEY=your_openai_api_key_here
 EXA_API_KEY=your_exa_api_key_here
 ```
 
-`OPENAI_API_KEY` is required. `EXA_API_KEY` is optional; web search will show a setup message when it is missing.
+`OPENAI_API_KEY` is required for model-backed features. `EXA_API_KEY` is optional; web search will show a setup message when it is missing.
+
+## Daily briefing
+
+Open **Current briefing** in the **Daily briefing** controls to see today's saved work. Choose **Priority**, **Commitment**, **Follow-up**, or **Project**, type in **New item**, and select **Add to today**. The updated briefing appears in the artifact panel. These controls work offline.
+
+Choose **History** and select an **Archived day** to read an earlier briefing. To reactivate a historical item, enter it explicitly with **Add to today**. Existing daily files and planned priorities from before this shell remain on disk. Fresh daily work starts empty and carries forward on subsequent days.
 
 ## Development
 
@@ -119,11 +125,11 @@ The app creates a local `data/` directory for notes, records, generated images, 
 | `instructions.md` | Durable personal operating instructions |
 | `preferences.json` | Preferences and hard interaction rules |
 | `profile.json` | Profile facts with provenance and sensitivity |
-| `daily.json` | Today’s priorities, projects, commitments, follow-ups, unresolved items |
+| `current/daily.json` | Today’s priorities, projects, commitments, follow-ups, unresolved items |
 | `entries.json` | Durable memory entries |
-| `archive/daily-YYYY-MM-DD.json` | Archived daily context after date rollover |
+| `current/archive/daily-YYYY-MM-DD.json` | Archived daily context after date rollover |
 | `backups/{timestamp}-*.json` | Timestamped snapshots before destructive changes (last 10 retained) |
-| `session-continuity.json` | Recent priority/project/working-context IDs only (no previews or pending confirmations) |
+| `current/session-continuity.json` | Recent priority/project/working-context IDs only (no previews or pending confirmations) |
 
 **Durability boundaries**
 
