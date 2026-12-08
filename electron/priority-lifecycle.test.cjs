@@ -590,12 +590,18 @@ test("carry one item and several items to tomorrow", async () => {
   });
 });
 
-test("restore latest backup", async () => {
+test("restore latest backup even when filesystem modification times tie", async () => {
   await withStore(async (store, helpers) => {
     await store.ensureMemory();
     await store.memoryPriorities({ operation: "add", item: { text: "Original" } });
     helpers.tick(2000);
     await store.memoryPriorities({ operation: "add", item: { text: "Later" } });
+    const backups = (await fsp.readdir(store.paths.backups)).filter(name => name.endsWith(".json"));
+    assert.equal(backups.length, 2);
+    const sameTime = new Date("2026-07-22T15:00:04Z");
+    for (const name of backups) {
+      await fsp.utimes(path.join(store.paths.backups, name), sameTime, sameTime);
+    }
     const { confirmed } = await confirmOp(store, { operation: "restore_backup" });
     assert.equal(confirmed.ok, true);
     assert.ok(texts(confirmed).includes("Original"));

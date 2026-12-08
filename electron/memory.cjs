@@ -34,6 +34,7 @@ const {
   logPrioritiesEvent,
 } = require("./priority-lifecycle.cjs");
 const {
+  isValidIsoDate,
   normalizeScope,
   scopeKey,
   scopeTitle,
@@ -242,6 +243,9 @@ function planBroadPriorityAnswer(daily, today) {
 
 function createMemoryStore(options = {}) {
   const rootDir = options.rootDir || path.join(process.cwd(), "data", "memory");
+  // Fresh briefings share durable profile/preferences, but have their own daily lifecycle.
+  const dailyRoot = options.dailyRoot || rootDir;
+  const hasPriorDailyStore = dailyRoot !== rootDir;
   const fsApi = options.fs || fs;
   const now = options.now || (() => new Date());
   const randomUUID = options.randomUUID || (() => crypto.randomUUID());
@@ -252,12 +256,12 @@ function createMemoryStore(options = {}) {
     instructions: path.join(rootDir, "instructions.md"),
     preferences: path.join(rootDir, "preferences.json"),
     profile: path.join(rootDir, "profile.json"),
-    daily: path.join(rootDir, "daily.json"),
+    daily: path.join(dailyRoot, "daily.json"),
     entries: path.join(rootDir, "entries.json"),
-    archive: path.join(rootDir, "archive"),
+    archive: path.join(dailyRoot, "archive"),
     backups: path.join(rootDir, "backups"),
-    future: path.join(rootDir, "future"),
-    sessionContinuity: path.join(rootDir, CONTINUITY_FILENAME),
+    future: path.join(dailyRoot, "future"),
+    sessionContinuity: path.join(dailyRoot, CONTINUITY_FILENAME),
   };
 
   /** Shared execution/mutation ownership: null | { kind, id } */
@@ -468,7 +472,7 @@ function createMemoryStore(options = {}) {
 
   async function persistRecentContinuity() {
     await saveSessionContinuity({
-      memoryRootDir: paths.root,
+      memoryRootDir: dailyRoot,
       recent: {
         priorityId: recentPriorityId,
         activeProjectId: recentActiveProjectId,
@@ -938,8 +942,8 @@ Edit this file or ask Jarvis to update it with memory_set_instructions.
 
   async function pruneBackups() {
     const files = await listBackupFiles();
-    // Sort oldest-first for removal.
-    const ordered = [...files].sort((a, b) => (a.mtimeMs || 0) - (b.mtimeMs || 0));
+    // listBackupFiles returns newest first, including its timestamp tie-breaker.
+    const ordered = files.reverse();
     let totalBytes = ordered.reduce((sum, file) => sum + (Number(file.size) || 0), 0);
     let count = ordered.length;
     for (const file of ordered) {
@@ -1114,7 +1118,7 @@ Edit this file or ask Jarvis to update it with memory_set_instructions.
 
     if (!sessionContinuityHydrated) {
       const loaded = await loadSessionContinuity({
-        memoryRootDir: paths.root,
+        memoryRootDir: dailyRoot,
         fsApi,
         pathExists,
         readText: async (p) => readText(p),
@@ -3971,33 +3975,52 @@ Edit this file or ask Jarvis to update it with memory_set_instructions.
     };
   }
 
-  async function listValidArchiveDates() {
-    let names;
+  const priorDailyPath = path.join(rootDir, "daily.json");
+  const archiveDirs = hasPriorDailyStore
+    ? [paths.archive, path.join(rootDir, "archive")]
+    : [paths.archive];
+
+  async function priorDailyDate() {
+    if (!hasPriorDailyStore || !(await pathExists(priorDailyPath))) return null;
     try {
-      names = await fsApi.readdir(paths.archive);
+      const { date } = JSON.parse(await readText(priorDailyPath));
+      return isValidIsoDate(date) ? date : null;
     } catch {
-      return [];
+      return null;
     }
-    const dates = [];
-    for (const name of names) {
-      const date = parseArchiveFilenameDate(name);
-      if (!date) continue;
-      const full = path.join(paths.archive, name);
-      try {
-        const raw = JSON.parse(await readText(full));
-        const daily = normalizeDaily(raw, date);
-        if (daily.date !== date) continue;
-        dates.push(date);
-      } catch {
-        // Malformed archive: omit from list; do not fail the whole list.
+  }
+
+  async function listValidArchiveDates() {
+    const dates = new Set();
+    for (const dir of archiveDirs) {
+      if (!(await pathExists(dir))) continue;
+      for (const name of await fsApi.readdir(dir)) {
+        const date = parseArchiveFilenameDate(name);
+        if (!date) continue;
+        try {
+          const raw = JSON.parse(await readText(path.join(dir, name)));
+          if (normalizeDaily(raw, date).date === date) dates.add(date);
+        } catch {
+          // Omit malformed archives from the date picker.
+        }
       }
     }
-    return sortArchiveDatesDescending(dates);
+    const priorDate = await priorDailyDate();
+    if (priorDate && priorDate < todayDate()) dates.add(priorDate);
+    return sortArchiveDatesDescending([...dates]);
   }
 
   async function readArchiveDailyForBrief(resolvedDate) {
-    const archivePath = path.join(paths.archive, `daily-${resolvedDate}.json`);
-    if (!(await pathExists(archivePath))) {
+    let archivePath;
+    for (const dir of archiveDirs) {
+      const candidate = path.join(dir, `daily-${resolvedDate}.json`);
+      if (await pathExists(candidate)) {
+        archivePath = candidate;
+        break;
+      }
+    }
+    if (!archivePath && resolvedDate === await priorDailyDate()) archivePath = priorDailyPath;
+    if (!archivePath) {
       return {
         error: {
           code: "ARCHIVE_NOT_FOUND",

@@ -1441,3 +1441,25 @@ td {
     opacity: 0;
   }
 }
+
+.briefing-controls {
+  min-width: 0;
+  margin: 0;
+  padding: 6px 10px 10px;
+  border: 1px solid #434653;
+  border-radius: 8px;
+  color-scheme: dark;
+}
+.briefing-controls legend { padding: 0 5px; }
+.briefing-controls button, .briefing-controls select, .briefing-controls input {
+  font: inherit;
+  font-size: 13px;
+  padding: 4px 6px;
+}
+.briefing-entry {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 6px;
+}
+.briefing-entry input { flex: 1 1 100px; min-width: 0; }
