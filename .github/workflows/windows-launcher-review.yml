@@ -1,0 +1,62 @@
+name: Windows launcher review
+on:
+  push:
+    branches: [check/windows-launcher-0808e6b]
+permissions:
+  contents: read
+jobs:
+  launcher:
+    runs-on: windows-2022
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: Jarvis Review
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Install locked dependencies and Electron
+        working-directory: Jarvis Review
+        run: |
+          npm ci --no-audit --no-fund
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          node node_modules/electron/install.js
+      - name: Launch with Windows PowerShell 5.1 and close the ready window
+        working-directory: Jarvis Review
+        run: |
+          if ($env:OPENAI_API_KEY -or (Test-Path .env.local)) { throw 'Expected an offline checkout' }
+          $log = Join-Path $env:RUNNER_TEMP 'launcher.out'
+          $errLog = Join-Path $env:RUNNER_TEMP 'launcher.err'
+          $launcher = Start-Process powershell.exe -ArgumentList '-NoProfile -NonInteractive -File ".\scripts\start-jarvis.ps1" -Rebuild' -PassThru -RedirectStandardOutput $log -RedirectStandardError $errLog
+          $limit = (Get-Date).AddMinutes(3)
+          try {
+            do {
+              Start-Sleep 1
+              $output = Get-Content -Raw $log -ErrorAction SilentlyContinue
+              if ($launcher.HasExited) { throw "Launcher exited before readiness with code $($launcher.ExitCode)" }
+              $window = Get-Process electron -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowTitle -eq 'Jarvis' -and $_.MainWindowHandle -ne 0 } | Select-Object -First 1
+              if ($window -and $output -match 'process identity confirmed') { break }
+            } while ((Get-Date) -lt $limit)
+            if (!$window -or $output -notmatch 'process identity confirmed') { throw 'Jarvis window or process identity missing' }
+            if (!$window.CloseMainWindow()) { throw 'Failed to request window close' }
+            if (!$launcher.WaitForExit(30000) -or $launcher.ExitCode -ne 0) { throw 'Launcher failed to exit cleanly' }
+          } finally {
+            Get-Content $log,$errLog -ErrorAction SilentlyContinue
+          }
+      - name: Run repository tests
+        if: success() || failure()
+        working-directory: Jarvis Review
+        run: |
+          npm run build
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $tests = (Get-ChildItem electron -Recurse -Filter '*.test.cjs').FullName
+          node --test @tests
+      - name: Verify offline entry and restart in Windows Electron
+        if: success() || failure()
+        working-directory: Jarvis Review
+        run: |
+          npm install --prefix "$env:RUNNER_TEMP/jarvis-test" --no-audit --no-fund playwright-core@1.58.2
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $env:NODE_PATH = "$env:RUNNER_TEMP/jarvis-test/node_modules"
+          node .github/windows-entry-check.cjs
