@@ -942,8 +942,8 @@ Edit this file or ask Jarvis to update it with memory_set_instructions.
 
   async function pruneBackups() {
     const files = await listBackupFiles();
-    // Sort oldest-first for removal.
-    const ordered = [...files].sort((a, b) => (a.mtimeMs || 0) - (b.mtimeMs || 0));
+    // listBackupFiles returns newest first, including its timestamp tie-breaker.
+    const ordered = files.reverse();
     let totalBytes = ordered.reduce((sum, file) => sum + (Number(file.size) || 0), 0);
     let count = ordered.length;
     for (const file of ordered) {

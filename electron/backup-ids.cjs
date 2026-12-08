@@ -71,6 +71,14 @@ function normalizeQuery(query) {
   return { empty: false, value: trimmed };
 }
 
+// Generated filenames begin with the snapshot timestamp. Use it to break filesystem time ties.
+function newestBackupFirst(a, b) {
+  const byMtime = (b.mtimeMs || 0) - (a.mtimeMs || 0);
+  if (byMtime) return byMtime;
+  if (a.name === b.name) return 0;
+  return a.name > b.name ? -1 : 1;
+}
+
 /**
  * Resolve a backupId against ordinary + baseline candidates.
  *
@@ -104,7 +112,7 @@ function resolveBackupIdentifier(backupId, options = {}) {
         message: "No backup was found to restore.",
       };
     }
-    const newest = [...ordinaryFiles].sort((a, b) => (b.mtimeMs || 0) - (a.mtimeMs || 0))[0];
+    const newest = [...ordinaryFiles].sort(newestBackupFirst)[0];
     return {
       ok: true,
       file: newest,
@@ -207,7 +215,7 @@ async function listOrdinaryBackupFiles(backupsDir, fsApi) {
       if (!name.toLowerCase().endsWith(".json")) continue;
       withStats.push({ name, full, mtimeMs: stats.mtimeMs || 0, size: stats.size || 0 });
     }
-    return withStats.sort((a, b) => b.mtimeMs - a.mtimeMs);
+    return withStats.sort(newestBackupFirst);
   } catch {
     return [];
   }
