@@ -13,6 +13,11 @@ jobs:
         with:
           path: Jarvis Review
           persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: a8506d06050e9e3c562ec16ce81b85f86d36a75e
+          path: Jarvis Baseline
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: '24'
@@ -50,8 +55,29 @@ jobs:
         run: |
           npm run build
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          $tests = (Get-ChildItem electron -Recurse -Filter '*.test.cjs').FullName
-          node --test @tests
+          $code = 0
+          foreach ($label in 'Review','Baseline') {
+            Push-Location (Join-Path $env:GITHUB_WORKSPACE "Jarvis $label")
+            if ($label -eq 'Baseline') {
+              npm ci --no-audit --no-fund
+              if ($LASTEXITCODE) { exit $LASTEXITCODE }
+              npm run build
+              if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            }
+            $tests = (Get-ChildItem electron -Recurse -Filter '*.test.cjs').FullName
+            $report = Join-Path $env:RUNNER_TEMP "$label.tap"
+            node --test --test-reporter=tap @tests > $report
+            if ($LASTEXITCODE) { $code = 1 }
+            $lines = Get-Content $report
+            $summary = $lines -match '^# (tests|pass|fail|skipped) '
+            Write-Host "::notice title=$label counts::$($summary -join ', ')"
+            foreach ($failure in (Select-String -Path $report -Pattern '^not ok' -Context 0,18)) {
+              $detail = ($failure.Line + ' ' + ($failure.Context.PostContext -join ' '))
+              Write-Host "::warning title=$label failure::$detail"
+            }
+            Pop-Location
+          }
+          exit $code
       - name: Verify offline entry and restart in Windows Electron
         if: success() || failure()
         working-directory: Jarvis Review
